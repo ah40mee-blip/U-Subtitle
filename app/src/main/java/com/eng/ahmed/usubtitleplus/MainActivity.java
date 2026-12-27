@@ -194,6 +194,18 @@ public class MainActivity extends Activity {
         return b;
     }
 
+    // Red marks the selected mode: the two buttons swap colors with each other.
+    private void updateModeButtons() {
+        if (searchBtn != null) {
+            searchBtn.setBackground(rounded(showFavOnly ? NAVY : RED,
+                    showFavOnly ? Color.rgb(70, 110, 190) : 0, 24));
+        }
+        if (favBtn != null) {
+            favBtn.setBackground(rounded(showFavOnly ? RED : NAVY,
+                    showFavOnly ? 0 : Color.rgb(70, 110, 190), 24));
+        }
+    }
+
     // ------------------------------------------------------------------ Discovery screen
 
     private void showDiscovery() {
@@ -223,18 +235,23 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams rowLp = lp(ViewGroup.LayoutParams.MATCH_PARENT, dp(54));
         rowLp.topMargin = dp(16);
         searchBtn = makeButton("بحث عن الأجهزة", RED, 0);
-        searchBtn.setOnClickListener(v -> startScan());
-        LinearLayout.LayoutParams sLp = lp(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.5f);
+        searchBtn.setOnClickListener(v -> {
+            showFavOnly = false;
+            updateModeButtons();
+            rebuildList();
+            startScan();
+        });
+        LinearLayout.LayoutParams sLp = lp(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
         sLp.rightMargin = dp(10);
         row.addView(searchBtn, sLp);
         favBtn = makeButton("My Devices", NAVY, Color.rgb(70, 110, 190));
         favBtn.setOnClickListener(v -> {
-            showFavOnly = !showFavOnly;
-            favBtn.setBackground(rounded(showFavOnly ? RED : NAVY,
-                    showFavOnly ? 0 : Color.rgb(70, 110, 190), 24));
+            showFavOnly = true;
+            updateModeButtons();
             rebuildList();
         });
         row.addView(favBtn, lp(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        updateModeButtons();
         root.addView(row, rowLp);
 
         statusText = tv("", 14, GRAY, false);
