@@ -27,6 +27,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -147,6 +148,31 @@ public class MainActivity extends Activity {
         return g;
     }
 
+    // Puts background.png behind a screen, with a light dark scrim so the
+    // text and cards stay readable. Falls back to the gradient if missing.
+    private View withBackground(LinearLayout content) {
+        FrameLayout frame = new FrameLayout(this);
+        frame.setBackground(screenBg());
+        Bitmap bg = assetBitmap("background.png");
+        if (bg != null) {
+            ImageView bgView = new ImageView(this);
+            bgView.setImageBitmap(bg);
+            bgView.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            frame.addView(bgView, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT));
+            View scrim = new View(this);
+            scrim.setBackgroundColor(Color.argb(45, 2, 6, 18));
+            frame.addView(scrim, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        frame.addView(content, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        return frame;
+    }
+
     private GradientDrawable rounded(int fill, int stroke, int radiusDp) {
         GradientDrawable g = new GradientDrawable();
         g.setColor(fill);
@@ -213,7 +239,6 @@ public class MainActivity extends Activity {
         preparing = false;
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackground(screenBg());
         root.setPadding(dp(18), dp(22), dp(18), dp(14));
 
         ImageView logo = new ImageView(this);
@@ -221,7 +246,7 @@ public class MainActivity extends Activity {
         if (lb != null) logo.setImageBitmap(lb);
         logo.setAdjustViewBounds(true);
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        LinearLayout.LayoutParams logoLp = lp(ViewGroup.LayoutParams.MATCH_PARENT, dp(92));
+        LinearLayout.LayoutParams logoLp = lp(ViewGroup.LayoutParams.MATCH_PARENT, dp(140));
         root.addView(logo, logoLp);
 
         TextView title = tv("اختر جهاز الاستقبال", 21, WHITE, true);
@@ -280,7 +305,7 @@ public class MainActivity extends Activity {
         fLp.topMargin = dp(10);
         root.addView(footer, fLp);
 
-        setContentView(root);
+        setContentView(withBackground(root));
         rebuildList();
     }
 
@@ -752,7 +777,6 @@ public class MainActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER);
-        root.setBackground(screenBg());
         root.setPadding(dp(28), dp(28), dp(28), dp(28));
 
         final ImageView logo = new ImageView(this);
@@ -760,7 +784,7 @@ public class MainActivity extends Activity {
         if (lb != null) logo.setImageBitmap(lb);
         logo.setAdjustViewBounds(true);
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        root.addView(logo, lp(ViewGroup.LayoutParams.MATCH_PARENT, dp(120)));
+        root.addView(logo, lp(ViewGroup.LayoutParams.MATCH_PARENT, dp(210)));
 
         // animated subtitle caption bars
         final View[] bars = new View[3];
@@ -802,7 +826,7 @@ public class MainActivity extends Activity {
         pLp.gravity = Gravity.CENTER_HORIZONTAL;
         root.addView(pb, pLp);
 
-        setContentView(root);
+        setContentView(withBackground(root));
 
         final String[] lines = {
                 "لحظات ويبدأ العرض المترجم...",
