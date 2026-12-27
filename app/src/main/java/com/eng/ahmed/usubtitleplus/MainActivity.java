@@ -2,6 +2,7 @@ package com.eng.ahmed.usubtitleplus;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
@@ -678,7 +679,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams sLp = lp(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
         sLp.rightMargin = dp(10);
         row.addView(searchBtn, sLp);
-        favBtn = makeButton("My Devices", NAVY, Color.rgb(70, 110, 190));
+        favBtn = makeButton("أجهزتي", NAVY, Color.rgb(70, 110, 190));
         favBtn.setOnClickListener(v -> {
             showFavOnly = true;
             updateModeButtons();
@@ -1158,17 +1159,124 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------------ Manual entry
 
+    /** Ultra premium dialog in the app style: navy/black, red + blue accents. */
+    private GradientDrawable gradBg(int[] colors, int stroke, int radiusDp) {
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, colors);
+        g.setCornerRadius(dp(radiusDp));
+        if (stroke != 0) g.setStroke(dp(1), stroke);
+        return g;
+    }
+
+    private void premiumDialog(String title, String message, View content,
+                               String positiveText, Runnable positiveAction,
+                               String negativeText, Runnable negativeAction,
+                               boolean cancelable) {
+        final Dialog dialog = new Dialog(this);
+        dialog.setCancelable(cancelable);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(22), dp(18), dp(22), dp(22));
+        root.setBackground(gradBg(
+                new int[]{Color.rgb(13, 30, 72), Color.rgb(5, 10, 28), Color.rgb(3, 4, 8)},
+                Color.rgb(58, 96, 170), 26));
+
+        View accent = new View(this);
+        accent.setBackground(gradBg(
+                new int[]{Color.rgb(235, 45, 45), Color.rgb(120, 20, 90), Color.rgb(30, 90, 220)},
+                0, 4));
+        root.addView(accent, lp(ViewGroup.LayoutParams.MATCH_PARENT, dp(4)));
+
+        TextView titleView = tv(title, 21, WHITE, true);
+        titleView.setGravity(Gravity.START);
+        LinearLayout.LayoutParams titleLp = lp(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        titleLp.topMargin = dp(16);
+        root.addView(titleView, titleLp);
+
+        TextView messageView = tv(message, 15, GRAY, false);
+        messageView.setGravity(Gravity.START);
+        LinearLayout.LayoutParams messageLp = lp(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        messageLp.topMargin = dp(6);
+        root.addView(messageView, messageLp);
+
+        if (content != null) {
+            LinearLayout.LayoutParams contentLp = lp(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            contentLp.topMargin = dp(18);
+            root.addView(content, contentLp);
+        }
+
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams buttonsLp = lp(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        buttonsLp.topMargin = dp(22);
+
+        Button positive = new Button(this);
+        positive.setText(positiveText);
+        positive.setAllCaps(false);
+        positive.setTextColor(WHITE);
+        positive.setTextSize(16);
+        positive.setTypeface(Typeface.DEFAULT_BOLD);
+        positive.setBackground(gradBg(
+                new int[]{Color.rgb(235, 45, 45), Color.rgb(160, 12, 24)},
+                Color.argb(160, 255, 120, 120), 26));
+        positive.setOnClickListener(v -> {
+            dialog.dismiss();
+            if (positiveAction != null) positiveAction.run();
+        });
+        LinearLayout.LayoutParams positiveLp = lp(0, dp(52), 1f);
+        positiveLp.setMarginEnd(dp(6));
+        buttons.addView(positive, positiveLp);
+
+        Button negative = new Button(this);
+        negative.setText(negativeText);
+        negative.setAllCaps(false);
+        negative.setTextColor(Color.rgb(190, 212, 255));
+        negative.setTextSize(16);
+        negative.setTypeface(Typeface.DEFAULT_BOLD);
+        negative.setBackground(gradBg(
+                new int[]{Color.rgb(16, 38, 92), Color.rgb(6, 14, 38)},
+                Color.rgb(70, 110, 190), 26));
+        negative.setOnClickListener(v -> {
+            dialog.dismiss();
+            if (negativeAction != null) negativeAction.run();
+        });
+        LinearLayout.LayoutParams negativeLp = lp(0, dp(52), 1f);
+        negativeLp.setMarginStart(dp(6));
+        buttons.addView(negative, negativeLp);
+
+        root.addView(buttons, buttonsLp);
+        dialog.setContentView(root);
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            dialog.getWindow().setDimAmount(0.72f);
+            int width = (int) (getResources().getDisplayMetrics().widthPixels * 0.88f);
+            dialog.getWindow().setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        root.setAlpha(0f);
+        root.setScaleX(0.94f);
+        root.setScaleY(0.94f);
+        dialog.show();
+        root.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(260).start();
+    }
+
     private void manualDialog() {
         final EditText input = new EditText(this);
         input.setHint("192.168.1.10");
         input.setInputType(InputType.TYPE_CLASS_TEXT);
+        input.setSingleLine(true);
         input.setTextColor(WHITE);
-        input.setHintTextColor(GRAY);
-        new AlertDialog.Builder(this)
-                .setTitle("إدخال يدوي")
-                .setMessage("اكتب IP الرسيفر")
-                .setView(input)
-                .setPositiveButton("اتصال", (dialog, which) -> {
+        input.setTextSize(18);
+        input.setHintTextColor(Color.rgb(120, 140, 180));
+        input.setGravity(Gravity.CENTER);
+        input.setTextDirection(View.TEXT_DIRECTION_LTR);
+        input.setPadding(dp(16), dp(14), dp(16), dp(14));
+        input.setBackground(rounded(Color.argb(170, 4, 10, 26), Color.rgb(70, 110, 190), 16));
+        premiumDialog("إدخال يدوي", "اكتب IP الرسيفر", input,
+                "اتصال", () -> {
                     final String ip = input.getText().toString().trim();
                     if (!ip.matches("\\d{1,3}(\\.\\d{1,3}){3}")) return;
                     new Thread(() -> {
@@ -1177,9 +1285,8 @@ public class MainActivity extends Activity {
                         final Device dev = d;
                         handler.post(() -> selectDevice(dev));
                     }).start();
-                })
-                .setNegativeButton("إلغاء", null)
-                .show();
+                },
+                "إلغاء", null, true);
     }
 
     // ------------------------------------------------------------------ Preparing screen
@@ -1282,16 +1389,14 @@ public class MainActivity extends Activity {
 
     private void failDialog(final Device d) {
         preparing = false;
-        new AlertDialog.Builder(this)
-                .setTitle("تعذر الاتصال")
-                .setMessage("مش قادر أوصل للجهاز دلوقتي.\nاتأكد إن الرسيفر شغال وعلى نفس الشبكة.")
-                .setPositiveButton("إعادة المحاولة", (dialog, which) -> selectDevice(d))
-                .setNegativeButton("رجوع", (dialog, which) -> {
+        premiumDialog("تعذر الاتصال",
+                "مش قادر أوصل للجهاز دلوقتي.\nاتأكد إن الرسيفر شغال وعلى نفس الشبكة.",
+                null,
+                "إعادة المحاولة", () -> selectDevice(d),
+                "رجوع", () -> {
                     showDiscovery();
                     rebuildList();
-                })
-                .setCancelable(false)
-                .show();
+                }, false);
     }
 
     // ------------------------------------------------------------------ Panel start (silent)
