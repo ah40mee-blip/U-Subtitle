@@ -18,6 +18,7 @@ import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.wifi.WifiManager;
 import android.os.Build;
@@ -208,7 +209,7 @@ public class MainActivity extends Activity {
     // ------------------------------------------------------------------ Splash screen
 
     /**
-     * Ultra premium splash, exactly 4 seconds: logo reveal with expanding
+     * Ultra premium splash, exactly 7 seconds: logo reveal with expanding
      * rings and an orbiting dotted ring that decelerates and freezes,
      * glass shine across the logo, the slogan word by word, and the
      * rectangular name banner (navy -> black -> dark red) at the very
@@ -217,6 +218,7 @@ public class MainActivity extends Activity {
      */
     private void showSplash() {
         splashShowing = true;
+        getWindow().setBackgroundDrawable(new ColorDrawable(Color.rgb(3, 4, 8)));
         getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_FULLSCREEN
                         | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
@@ -244,7 +246,7 @@ public class MainActivity extends Activity {
             disc.animate().alpha(1f).setDuration(450).start();
             splash.animate().alpha(0f).setDuration(450)
                     .withEndAction(() -> frame.removeView(splash)).start();
-        }, 4000);
+        }, 7000);
     }
 
     private class SplashView extends View {
@@ -265,7 +267,7 @@ public class MainActivity extends Activity {
                 public void run() {
                     if (!splashShowing) return;
                     invalidate();
-                    if (SystemClock.uptimeMillis() - startMs < 4000) {
+                    if (SystemClock.uptimeMillis() - startMs < 7000) {
                         handler.postDelayed(this, 16);
                     }
                 }
@@ -295,11 +297,14 @@ public class MainActivity extends Activity {
             float w = getWidth();
             float h = getHeight();
             if (w <= 0 || h <= 0) return;
-            float sec = Math.min((SystemClock.uptimeMillis() - startMs) / 1000f, 4f);
+            float sec = Math.min((SystemClock.uptimeMillis() - startMs) / 1000f, 7f);
             float cx = w / 2f;
             float logoCy = h * 0.4125f;
 
             // background: same diagonal navy gradient as the rest of the app
+            paint.setAlpha(255);
+            paint.setShader(null);
+            textPaint.setAlpha(255);
             paint.setStyle(Paint.Style.FILL);
             paint.setShader(new LinearGradient(0, 0, w, h,
                     new int[]{Color.rgb(16, 34, 84), Color.rgb(6, 12, 32), Color.rgb(3, 4, 8)},
@@ -311,12 +316,13 @@ public class MainActivity extends Activity {
             glow(canvas, cx, logoCy, w * 0.62f, Color.argb(64, 16, 70, 200));
             glow(canvas, w * 0.92f, h * 0.10f, w * 0.42f, Color.argb(42, 200, 20, 40));
 
-            // orbit time: rotates, decelerates, freezes
+            // orbit time: rotates, decelerates, then drifts slowly
             float ot;
             if (sec < 1.85f) {
                 ot = sec / 2.6f;
             } else {
-                ot = (float) ((1.85 + 0.28 * (1 - Math.exp(-(sec - 1.85) / 0.28))) / 2.6);
+                ot = (float) ((1.85 + 0.28 * (1 - Math.exp(-(sec - 1.85) / 0.28))) / 2.6)
+                        + Math.max(0f, sec - 2.6f) * 0.018f;
             }
 
             // expanding rings
@@ -347,8 +353,8 @@ public class MainActivity extends Activity {
 
             // logo reveal + gentle pulse that settles
             float p = easeOut(sec / 1.05f);
-            float pulseEnv = clamp01((sec - 1.05f) / 0.3f) * (1f - clamp01((sec - 2.05f) / 0.5f));
-            float pulse = 1f + 0.016f * (float) Math.sin((sec - 1.05f) * 5.2f) * pulseEnv;
+            float pulseEnv = clamp01((sec - 1.05f) / 0.3f) * (1f - clamp01((sec - 6.2f) / 0.6f));
+            float pulse = 1f + 0.014f * (float) Math.sin((sec - 1.05f) * 2.4f) * pulseEnv;
             float scale = (0.86f + 0.14f * p) * pulse;
             RectF logoRect = null;
             if (logo != null) {
@@ -365,7 +371,8 @@ public class MainActivity extends Activity {
                 paint.setFilterBitmap(false);
 
                 // glass shine sweeping across the logo
-                float shine = clamp01((sec - 1.30f) / 0.75f);
+                float shine = sec < 3.2f ? clamp01((sec - 1.30f) / 0.75f)
+                        : clamp01((sec - 4.90f) / 0.85f);
                 if (shine > 0f && shine < 1f) {
                     canvas.save();
                     Path clip = new Path();
@@ -458,7 +465,8 @@ public class MainActivity extends Activity {
                 canvas.drawRect(banner, paint);
 
                 // shine sweep
-                float shine = clamp01((sec - 2.10f) / 0.85f);
+                float shine = sec < 4f ? clamp01((sec - 2.10f) / 0.85f)
+                        : clamp01((sec - 5.50f) / 0.90f);
                 if (shine > 0f && shine < 1f) {
                     float bandW = bw * 0.30f;
                     float sx = banner.left - bandW + shine * (bw + bandW * 2f);
@@ -492,6 +500,7 @@ public class MainActivity extends Activity {
                 RectF inner = new RectF(banner.left + dpf(2.5f), banner.top + dpf(2.5f),
                         banner.right - dpf(2.5f), banner.bottom - dpf(2.5f));
                 canvas.drawRoundRect(inner, dpf(8), dpf(8), paint);
+                paint.setAlpha(255);
                 paint.setStyle(Paint.Style.FILL);
 
                 // name
@@ -513,6 +522,7 @@ public class MainActivity extends Activity {
             }
 
             // vignette
+            paint.setAlpha(255);
             paint.setStyle(Paint.Style.FILL);
             paint.setShader(new RadialGradient(cx, h / 2f, Math.max(w, h) * 0.72f,
                     new int[]{Color.argb(0, 0, 0, 0), Color.argb(88, 0, 0, 0)},
@@ -522,6 +532,7 @@ public class MainActivity extends Activity {
         }
 
         private void glow(Canvas canvas, float cx, float cy, float r, int color) {
+            paint.setAlpha(255);
             paint.setStyle(Paint.Style.FILL);
             paint.setShader(new RadialGradient(cx, cy, r,
                     new int[]{color, Color.argb(0, Color.red(color), Color.green(color), Color.blue(color))},
@@ -560,24 +571,40 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams rowLp = lp(ViewGroup.LayoutParams.MATCH_PARENT, dp(54));
         rowLp.topMargin = dp(16);
         searchBtn = makeButton("بحث عن الأجهزة", RED, 0);
-        searchBtn.setOnClickListener(v -> startScan());
-        LinearLayout.LayoutParams sLp = lp(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.5f);
+        searchBtn.setOnClickListener(v -> {
+            showFavOnly = false;
+            updateModeButtons();
+            rebuildList();
+            startScan();
+        });
+        LinearLayout.LayoutParams sLp = lp(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
         sLp.rightMargin = dp(10);
         row.addView(searchBtn, sLp);
         favBtn = makeButton("My Devices", NAVY, Color.rgb(70, 110, 190));
         favBtn.setOnClickListener(v -> {
-            showFavOnly = !showFavOnly;
-            favBtn.setBackground(rounded(showFavOnly ? RED : NAVY,
-                    showFavOnly ? 0 : Color.rgb(70, 110, 190), 24));
+            showFavOnly = true;
+            updateModeButtons();
             rebuildList();
         });
         row.addView(favBtn, lp(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        updateModeButtons();
         root.addView(row, rowLp);
+
+        // manual entry: one underlined line between the two buttons and the device board
+        TextView manual = tv("إدخال يدوي", 15, Color.rgb(150, 190, 255), true);
+        manual.setGravity(Gravity.CENTER);
+        manual.setPaintFlags(manual.getPaintFlags() | Paint.UNDERLINE_TEXT_FLAG);
+        manual.setPadding(dp(16), dp(8), dp(16), dp(4));
+        manual.setOnClickListener(v -> manualDialog());
+        LinearLayout.LayoutParams mLp = lp(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        mLp.topMargin = dp(8);
+        root.addView(manual, mLp);
 
         statusText = tv("", 14, GRAY, false);
         statusText.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams stLp = lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        stLp.topMargin = dp(10);
+        stLp.topMargin = dp(4);
         root.addView(statusText, stLp);
 
         ScrollView scroll = new ScrollView(this);
@@ -587,18 +614,6 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams scLp = lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
         scLp.topMargin = dp(6);
         root.addView(scroll, scLp);
-
-        Button manual = makeButton("إدخال يدوي", Color.argb(160, 8, 20, 48), Color.rgb(70, 110, 190));
-        manual.setOnClickListener(v -> manualDialog());
-        LinearLayout.LayoutParams mLp = lp(ViewGroup.LayoutParams.MATCH_PARENT, dp(50));
-        mLp.topMargin = dp(10);
-        root.addView(manual, mLp);
-
-        TextView footer = tv("By : Eng Ahmed Abdel-Moati", 13, GRAY, false);
-        footer.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams fLp = lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        fLp.topMargin = dp(10);
-        root.addView(footer, fLp);
 
         if (scanning) {
             searchBtn.setText("جاري البحث...");
@@ -611,6 +626,15 @@ public class MainActivity extends Activity {
         setContentView(root);
         rebuildList();
         return root;
+    }
+
+    /** Search / My Devices: equal size, selected one red, the other navy. */
+    private void updateModeButtons() {
+        if (searchBtn == null || favBtn == null) return;
+        searchBtn.setBackground(rounded(showFavOnly ? NAVY : RED,
+                showFavOnly ? Color.rgb(70, 110, 190) : 0, 24));
+        favBtn.setBackground(rounded(showFavOnly ? RED : NAVY,
+                showFavOnly ? 0 : Color.rgb(70, 110, 190), 24));
     }
 
     private List<Device> visibleDevices() {
