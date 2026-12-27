@@ -9,7 +9,14 @@ import android.content.pm.Signature;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RadialGradient;
+import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.wifi.WifiManager;
@@ -18,6 +25,7 @@ import android.os.Bundle;
 import android.os.Debug;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
@@ -105,6 +113,7 @@ public class MainActivity extends Activity {
     private boolean showFavOnly = false;
     private boolean inWeb = false;
     private boolean preparing = false;
+    private boolean splashShowing = false;
     private Device current;
 
     private static class Device {
@@ -131,7 +140,7 @@ public class MainActivity extends Activity {
             return;
         }
         prefs = getSharedPreferences("usubtitle", MODE_PRIVATE);
-        showDiscovery();
+        showSplash();
         startScan();
     }
 
@@ -146,31 +155,6 @@ public class MainActivity extends Activity {
                 GradientDrawable.Orientation.TL_BR,
                 new int[]{Color.rgb(16, 34, 84), Color.rgb(6, 12, 32), Color.rgb(3, 4, 8)});
         return g;
-    }
-
-    // Puts background.png behind a screen, with a light dark scrim so the
-    // text and cards stay readable. Falls back to the gradient if missing.
-    private View withBackground(LinearLayout content) {
-        FrameLayout frame = new FrameLayout(this);
-        frame.setBackground(screenBg());
-        Bitmap bg = assetBitmap("background.png");
-        if (bg != null) {
-            ImageView bgView = new ImageView(this);
-            bgView.setImageBitmap(bg);
-            bgView.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            frame.addView(bgView, new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT));
-            View scrim = new View(this);
-            scrim.setBackgroundColor(Color.argb(45, 2, 6, 18));
-            frame.addView(scrim, new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT));
-        }
-        frame.addView(content, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT));
-        return frame;
     }
 
     private GradientDrawable rounded(int fill, int stroke, int radiusDp) {
@@ -220,25 +204,341 @@ public class MainActivity extends Activity {
         return b;
     }
 
-    // Red marks the selected mode: the two buttons swap colors with each other.
-    private void updateModeButtons() {
-        if (searchBtn != null) {
-            searchBtn.setBackground(rounded(showFavOnly ? NAVY : RED,
-                    showFavOnly ? Color.rgb(70, 110, 190) : 0, 24));
+
+    // ------------------------------------------------------------------ Splash screen
+
+    /**
+     * Ultra premium splash, exactly 4 seconds: logo reveal with expanding
+     * rings and an orbiting dotted ring that decelerates and freezes,
+     * glass shine across the logo, the slogan word by word, and the
+     * rectangular name banner (navy -> black -> dark red) at the very
+     * bottom with a glass shine sweep. Then a soft crossfade into the
+     * connection screen. Device scan runs behind it from the first frame.
+     */
+    private void showSplash() {
+        splashShowing = true;
+        getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+        final SplashView splash = new SplashView();
+        setContentView(splash);
+        splash.start();
+        handler.postDelayed(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            splashShowing = false;
+            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+            View disc = showDiscovery();
+            ViewGroup parent = (ViewGroup) disc.getParent();
+            if (parent != null) parent.removeView(disc);
+            final FrameLayout frame = new FrameLayout(this);
+            frame.addView(disc, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            frame.addView(splash, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            setContentView(frame);
+            disc.setAlpha(0.3f);
+            disc.animate().alpha(1f).setDuration(450).start();
+            splash.animate().alpha(0f).setDuration(450)
+                    .withEndAction(() -> frame.removeView(splash)).start();
+        }, 4000);
+    }
+
+    private class SplashView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Bitmap logo = assetBitmap("logo_dark.png");
+        private long startMs = 0;
+
+        SplashView() {
+            super(MainActivity.this);
+            textPaint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD_ITALIC));
         }
-        if (favBtn != null) {
-            favBtn.setBackground(rounded(showFavOnly ? RED : NAVY,
-                    showFavOnly ? 0 : Color.rgb(70, 110, 190), 24));
+
+        void start() {
+            startMs = SystemClock.uptimeMillis();
+            handler.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (!splashShowing) return;
+                    invalidate();
+                    if (SystemClock.uptimeMillis() - startMs < 4000) {
+                        handler.postDelayed(this, 16);
+                    }
+                }
+            });
+        }
+
+        private float dpf(float v) {
+            return v * getResources().getDisplayMetrics().density;
+        }
+
+        private float spf(float v) {
+            return v * getResources().getDisplayMetrics().scaledDensity;
+        }
+
+        private float clamp01(float v) {
+            return v < 0f ? 0f : (v > 1f ? 1f : v);
+        }
+
+        private float easeOut(float v) {
+            v = clamp01(v);
+            return 1f - (1f - v) * (1f - v) * (1f - v);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w = getWidth();
+            float h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            float sec = Math.min((SystemClock.uptimeMillis() - startMs) / 1000f, 4f);
+            float cx = w / 2f;
+            float logoCy = h * 0.4125f;
+
+            // background: same diagonal navy gradient as the rest of the app
+            paint.setStyle(Paint.Style.FILL);
+            paint.setShader(new LinearGradient(0, 0, w, h,
+                    new int[]{Color.rgb(16, 34, 84), Color.rgb(6, 12, 32), Color.rgb(3, 4, 8)},
+                    new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, w, h, paint);
+            paint.setShader(null);
+
+            // soft glows
+            glow(canvas, cx, logoCy, w * 0.62f, Color.argb(64, 16, 70, 200));
+            glow(canvas, w * 0.92f, h * 0.10f, w * 0.42f, Color.argb(42, 200, 20, 40));
+
+            // orbit time: rotates, decelerates, freezes
+            float ot;
+            if (sec < 1.85f) {
+                ot = sec / 2.6f;
+            } else {
+                ot = (float) ((1.85 + 0.28 * (1 - Math.exp(-(sec - 1.85) / 0.28))) / 2.6);
+            }
+
+            // expanding rings
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dpf(1.2f));
+            for (int k = 0; k < 3; k++) {
+                float rt = (ot * 1.4f + k / 3f) % 1f;
+                float rx = w * (120f + 150f * rt) / 450f;
+                paint.setColor(Color.argb((int) (115 * (1f - rt)), 90, 160, 255));
+                canvas.drawOval(new RectF(cx - rx, logoCy - rx * 0.92f, cx + rx, logoCy + rx * 0.92f), paint);
+            }
+
+            // orbiting dots
+            paint.setStyle(Paint.Style.FILL);
+            float orbitRx = w * 196f / 450f;
+            for (int i = 0; i < 36; i += 2) {
+                double ang = Math.toRadians(i * 10 + ot * 260);
+                float x = cx + (float) Math.cos(ang) * orbitRx;
+                float y = logoCy + (float) Math.sin(ang) * orbitRx * 0.92f;
+                boolean redDot = i % 6 == 0;
+                if (redDot) {
+                    paint.setColor(Color.argb(70, 230, 30, 45));
+                    canvas.drawCircle(x, y, dpf(6f), paint);
+                }
+                paint.setColor(redDot ? Color.argb(225, 230, 30, 45) : Color.argb(200, 140, 195, 255));
+                canvas.drawCircle(x, y, dpf(2.2f), paint);
+            }
+
+            // logo reveal + gentle pulse that settles
+            float p = easeOut(sec / 1.05f);
+            float pulseEnv = clamp01((sec - 1.05f) / 0.3f) * (1f - clamp01((sec - 2.05f) / 0.5f));
+            float pulse = 1f + 0.016f * (float) Math.sin((sec - 1.05f) * 5.2f) * pulseEnv;
+            float scale = (0.86f + 0.14f * p) * pulse;
+            RectF logoRect = null;
+            if (logo != null) {
+                float maxW = Math.min(w * 0.80f, dpf(360));
+                float maxH = Math.min(h * 0.40f, dpf(330));
+                float ratio = Math.min(maxW / logo.getWidth(), maxH / logo.getHeight());
+                float lw = logo.getWidth() * ratio * scale;
+                float lh = logo.getHeight() * ratio * scale;
+                logoRect = new RectF(cx - lw / 2f, logoCy - lh / 2f, cx + lw / 2f, logoCy + lh / 2f);
+                paint.setAlpha((int) (255 * p));
+                paint.setFilterBitmap(true);
+                canvas.drawBitmap(logo, null, logoRect, paint);
+                paint.setAlpha(255);
+                paint.setFilterBitmap(false);
+
+                // glass shine sweeping across the logo
+                float shine = clamp01((sec - 1.30f) / 0.75f);
+                if (shine > 0f && shine < 1f) {
+                    canvas.save();
+                    Path clip = new Path();
+                    clip.addRoundRect(logoRect, dpf(18), dpf(18), Path.Direction.CW);
+                    canvas.clipPath(clip);
+                    float bandW = logoRect.width() * 0.34f;
+                    float sx = logoRect.left - bandW + shine * (logoRect.width() + bandW * 2f);
+                    paint.setShader(new LinearGradient(sx, logoRect.top, sx + bandW, logoRect.bottom,
+                            new int[]{Color.argb(0, 255, 255, 255), Color.argb(74, 255, 255, 255),
+                                    Color.argb(0, 255, 255, 255)},
+                            new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+                    Path band = new Path();
+                    band.moveTo(sx, logoRect.bottom);
+                    band.lineTo(sx + bandW * 0.55f, logoRect.top);
+                    band.lineTo(sx + bandW, logoRect.top);
+                    band.lineTo(sx + bandW * 0.45f, logoRect.bottom);
+                    band.close();
+                    canvas.drawPath(band, paint);
+                    paint.setShader(null);
+                    canvas.restore();
+                }
+            }
+
+            // slogan, word by word
+            String[] tokens = {"U", " Watch It.  ", "U", " Live It."};
+            int[] tokenColors = {Color.rgb(230, 30, 45), Color.rgb(245, 248, 255),
+                    Color.rgb(230, 30, 45), Color.rgb(245, 248, 255)};
+            textPaint.setTextSize(spf(25));
+            textPaint.setLetterSpacing(0.01f);
+            float total = 0;
+            float[] widths = new float[tokens.length];
+            for (int i = 0; i < tokens.length; i++) {
+                widths[i] = textPaint.measureText(tokens[i]);
+                total += widths[i];
+            }
+            if (total > w - dpf(32)) {
+                textPaint.setTextSize(spf(25) * (w - dpf(32)) / total);
+                total = 0;
+                for (int i = 0; i < tokens.length; i++) {
+                    widths[i] = textPaint.measureText(tokens[i]);
+                    total += widths[i];
+                }
+            }
+            float tx = cx - total / 2f;
+            float sloganY = h * 0.695f;
+            textPaint.setShadowLayer(dpf(3), 0, dpf(2), Color.argb(160, 0, 0, 0));
+            for (int i = 0; i < tokens.length; i++) {
+                float tp = easeOut((sec - 1.30f - i * 0.22f) / 0.38f);
+                if (tp > 0f) {
+                    textPaint.setColor(tokenColors[i]);
+                    textPaint.setAlpha((int) (255 * tp));
+                    canvas.drawText(tokens[i], tx, sloganY + (1f - tp) * dpf(14), textPaint);
+                }
+                tx += widths[i];
+            }
+            textPaint.setAlpha(255);
+            textPaint.clearShadowLayer();
+
+            // name banner: rectangular, navy -> black -> dark red, glass shine
+            float bp = easeOut((sec - 1.65f) / 0.5f);
+            if (bp > 0f) {
+                float bw = Math.min(dpf(356), w - dpf(36));
+                float bh = dpf(54);
+                float bottom = h - dpf(28) + (1f - bp) * dpf(22);
+                RectF banner = new RectF(cx - bw / 2f, bottom - bh, cx + bw / 2f, bottom);
+                int alpha = (int) (255 * bp);
+
+                glow(canvas, cx - bw * 0.28f, banner.centerY(), bw * 0.55f,
+                        Color.argb((int) (46 * bp), 25, 80, 200));
+                glow(canvas, cx + bw * 0.30f, banner.centerY(), bw * 0.45f,
+                        Color.argb((int) (42 * bp), 200, 25, 45));
+
+                canvas.save();
+                Path clip = new Path();
+                clip.addRoundRect(banner, dpf(10), dpf(10), Path.Direction.CW);
+                canvas.clipPath(clip);
+
+                paint.setStyle(Paint.Style.FILL);
+                paint.setAlpha(alpha);
+                paint.setShader(new LinearGradient(banner.left, banner.top, banner.right, banner.bottom,
+                        new int[]{Color.rgb(13, 38, 92), Color.rgb(5, 8, 20), Color.rgb(125, 12, 30)},
+                        new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
+                canvas.drawRect(banner, paint);
+
+                // vertical shading + glass top
+                paint.setShader(new LinearGradient(0, banner.top, 0, banner.bottom,
+                        new int[]{Color.argb(46, 255, 255, 255), Color.argb(0, 255, 255, 255),
+                                Color.argb(72, 0, 0, 0)},
+                        new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+                canvas.drawRect(banner, paint);
+
+                // shine sweep
+                float shine = clamp01((sec - 2.10f) / 0.85f);
+                if (shine > 0f && shine < 1f) {
+                    float bandW = bw * 0.30f;
+                    float sx = banner.left - bandW + shine * (bw + bandW * 2f);
+                    paint.setShader(new LinearGradient(sx, banner.top, sx + bandW, banner.bottom,
+                            new int[]{Color.argb(0, 255, 255, 255), Color.argb(105, 255, 255, 255),
+                                    Color.argb(0, 255, 255, 255)},
+                            new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+                    Path band = new Path();
+                    band.moveTo(sx, banner.bottom);
+                    band.lineTo(sx + bandW * 0.55f, banner.top);
+                    band.lineTo(sx + bandW, banner.top);
+                    band.lineTo(sx + bandW * 0.45f, banner.bottom);
+                    band.close();
+                    canvas.drawPath(band, paint);
+                }
+                paint.setShader(null);
+                paint.setAlpha(255);
+                canvas.restore();
+
+                // borders: outer gradient hairline + inner whisper line
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(dpf(1.2f));
+                paint.setAlpha((int) (175 * bp));
+                paint.setShader(new LinearGradient(banner.left, banner.top, banner.right, banner.bottom,
+                        new int[]{Color.rgb(120, 165, 235), Color.rgb(90, 110, 170), Color.rgb(235, 90, 105)},
+                        new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
+                canvas.drawRoundRect(banner, dpf(10), dpf(10), paint);
+                paint.setShader(null);
+                paint.setStrokeWidth(dpf(0.8f));
+                paint.setColor(Color.argb((int) (52 * bp), 255, 255, 255));
+                RectF inner = new RectF(banner.left + dpf(2.5f), banner.top + dpf(2.5f),
+                        banner.right - dpf(2.5f), banner.bottom - dpf(2.5f));
+                canvas.drawRoundRect(inner, dpf(8), dpf(8), paint);
+                paint.setStyle(Paint.Style.FILL);
+
+                // name
+                String name = "By: Eng Ahmed Abdel-Moati";
+                textPaint.setTextSize(spf(16.5f));
+                textPaint.setLetterSpacing(0.02f);
+                float nameW = textPaint.measureText(name);
+                if (nameW > bw - dpf(28)) {
+                    textPaint.setTextSize(spf(16.5f) * (bw - dpf(28)) / nameW);
+                }
+                textPaint.setColor(Color.rgb(248, 251, 255));
+                textPaint.setAlpha(alpha);
+                textPaint.setShadowLayer(dpf(3), 0, dpf(1.5f), Color.argb(170, 0, 0, 0));
+                Paint.FontMetrics fm = textPaint.getFontMetrics();
+                float baseline = banner.centerY() - (fm.ascent + fm.descent) / 2f;
+                canvas.drawText(name, cx - textPaint.measureText(name) / 2f, baseline, textPaint);
+                textPaint.setAlpha(255);
+                textPaint.clearShadowLayer();
+            }
+
+            // vignette
+            paint.setStyle(Paint.Style.FILL);
+            paint.setShader(new RadialGradient(cx, h / 2f, Math.max(w, h) * 0.72f,
+                    new int[]{Color.argb(0, 0, 0, 0), Color.argb(88, 0, 0, 0)},
+                    new float[]{0.62f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, w, h, paint);
+            paint.setShader(null);
+        }
+
+        private void glow(Canvas canvas, float cx, float cy, float r, int color) {
+            paint.setStyle(Paint.Style.FILL);
+            paint.setShader(new RadialGradient(cx, cy, r,
+                    new int[]{color, Color.argb(0, Color.red(color), Color.green(color), Color.blue(color))},
+                    new float[]{0f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawCircle(cx, cy, r, paint);
+            paint.setShader(null);
         }
     }
 
     // ------------------------------------------------------------------ Discovery screen
 
-    private void showDiscovery() {
+    private View showDiscovery() {
         inWeb = false;
         preparing = false;
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackground(screenBg());
         root.setPadding(dp(18), dp(22), dp(18), dp(14));
 
         ImageView logo = new ImageView(this);
@@ -246,7 +546,7 @@ public class MainActivity extends Activity {
         if (lb != null) logo.setImageBitmap(lb);
         logo.setAdjustViewBounds(true);
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        LinearLayout.LayoutParams logoLp = lp(ViewGroup.LayoutParams.MATCH_PARENT, dp(140));
+        LinearLayout.LayoutParams logoLp = lp(ViewGroup.LayoutParams.MATCH_PARENT, dp(92));
         root.addView(logo, logoLp);
 
         TextView title = tv("اختر جهاز الاستقبال", 21, WHITE, true);
@@ -260,23 +560,18 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams rowLp = lp(ViewGroup.LayoutParams.MATCH_PARENT, dp(54));
         rowLp.topMargin = dp(16);
         searchBtn = makeButton("بحث عن الأجهزة", RED, 0);
-        searchBtn.setOnClickListener(v -> {
-            showFavOnly = false;
-            updateModeButtons();
-            rebuildList();
-            startScan();
-        });
-        LinearLayout.LayoutParams sLp = lp(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+        searchBtn.setOnClickListener(v -> startScan());
+        LinearLayout.LayoutParams sLp = lp(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.5f);
         sLp.rightMargin = dp(10);
         row.addView(searchBtn, sLp);
         favBtn = makeButton("My Devices", NAVY, Color.rgb(70, 110, 190));
         favBtn.setOnClickListener(v -> {
-            showFavOnly = true;
-            updateModeButtons();
+            showFavOnly = !showFavOnly;
+            favBtn.setBackground(rounded(showFavOnly ? RED : NAVY,
+                    showFavOnly ? 0 : Color.rgb(70, 110, 190), 24));
             rebuildList();
         });
         row.addView(favBtn, lp(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
-        updateModeButtons();
         root.addView(row, rowLp);
 
         statusText = tv("", 14, GRAY, false);
@@ -305,8 +600,17 @@ public class MainActivity extends Activity {
         fLp.topMargin = dp(10);
         root.addView(footer, fLp);
 
-        setContentView(withBackground(root));
+        if (scanning) {
+            searchBtn.setText("جاري البحث...");
+            statusText.setText("جاري البحث عن الأجهزة على الشبكة...");
+        } else {
+            int n;
+            synchronized (devices) { n = devices.size(); }
+            if (n > 0) statusText.setText("تم العثور على " + n + " جهاز");
+        }
+        setContentView(root);
         rebuildList();
+        return root;
     }
 
     private List<Device> visibleDevices() {
@@ -777,6 +1081,7 @@ public class MainActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER);
+        root.setBackground(screenBg());
         root.setPadding(dp(28), dp(28), dp(28), dp(28));
 
         final ImageView logo = new ImageView(this);
@@ -784,7 +1089,7 @@ public class MainActivity extends Activity {
         if (lb != null) logo.setImageBitmap(lb);
         logo.setAdjustViewBounds(true);
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        root.addView(logo, lp(ViewGroup.LayoutParams.MATCH_PARENT, dp(210)));
+        root.addView(logo, lp(ViewGroup.LayoutParams.MATCH_PARENT, dp(120)));
 
         // animated subtitle caption bars
         final View[] bars = new View[3];
@@ -826,7 +1131,7 @@ public class MainActivity extends Activity {
         pLp.gravity = Gravity.CENTER_HORIZONTAL;
         root.addView(pb, pLp);
 
-        setContentView(withBackground(root));
+        setContentView(root);
 
         final String[] lines = {
                 "لحظات ويبدأ العرض المترجم...",
@@ -1087,7 +1392,9 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (inWeb && webView != null && webView.canGoBack()) {
+        if (splashShowing) {
+            return;
+        } else if (inWeb && webView != null && webView.canGoBack()) {
             webView.goBack();
         } else if (inWeb || preparing) {
             preparing = false;
@@ -1101,6 +1408,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         preparing = false;
+        splashShowing = false;
+        handler.removeCallbacksAndMessages(null);
         if (webView != null) webView.destroy();
         super.onDestroy();
     }
