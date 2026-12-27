@@ -1,4 +1,6 @@
--repackageclasses ''
-[STRIPPED 76 bytes] SourceFile
+-repackageclasses a
+-allowaccessmodification
+-useuniqueclassmembernames
+-renamesourcefileattribute SourceFile
 -keepattributes Exceptions
 -dontwarn **
