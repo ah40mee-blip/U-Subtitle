@@ -398,25 +398,21 @@ public class MainActivity extends Activity {
             float cx = w / 2f;
             float logoCy = h * 0.4125f;
 
-            // background: the uploaded background image, gradient only as fallback
+            // splash background: navy gradient + glows, as in the reference video.
+            // The uploaded background image is for the other screens only.
             paint.setAlpha(255);
             paint.setShader(null);
             textPaint.setAlpha(255);
-            Bitmap bg = backgroundBitmap();
-            if (bg != null) {
-                drawBitmapFill(canvas, bg, w, h, paint);
-            } else {
-                paint.setStyle(Paint.Style.FILL);
-                paint.setShader(new LinearGradient(0, 0, w, h,
-                        new int[]{Color.rgb(16, 34, 84), Color.rgb(6, 12, 32), Color.rgb(3, 4, 8)},
-                        new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
-                canvas.drawRect(0, 0, w, h, paint);
-                paint.setShader(null);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setShader(new LinearGradient(0, 0, w, h,
+                    new int[]{Color.rgb(16, 34, 84), Color.rgb(6, 12, 32), Color.rgb(3, 4, 8)},
+                    new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, w, h, paint);
+            paint.setShader(null);
 
-                // soft glows
-                glow(canvas, cx, logoCy, w * 0.62f, Color.argb(64, 16, 70, 200));
-                glow(canvas, w * 0.92f, h * 0.10f, w * 0.42f, Color.argb(42, 200, 20, 40));
-            }
+            // soft glows
+            glow(canvas, cx, logoCy, w * 0.62f, Color.argb(64, 16, 70, 200));
+            glow(canvas, w * 0.92f, h * 0.10f, w * 0.42f, Color.argb(42, 200, 20, 40));
 
             // orbit time: rotates, decelerates, then drifts slowly
             float ot;
@@ -623,8 +619,7 @@ public class MainActivity extends Activity {
                 textPaint.clearShadowLayer();
             }
 
-            // vignette, fallback gradient only
-            if (backgroundBitmap() == null) {
+            // vignette
             paint.setAlpha(255);
             paint.setStyle(Paint.Style.FILL);
             paint.setShader(new RadialGradient(cx, h / 2f, Math.max(w, h) * 0.72f,
@@ -632,7 +627,6 @@ public class MainActivity extends Activity {
                     new float[]{0.62f, 1f}, Shader.TileMode.CLAMP));
             canvas.drawRect(0, 0, w, h, paint);
             paint.setShader(null);
-            }
         }
 
         private void glow(Canvas canvas, float cx, float cy, float r, int color) {
