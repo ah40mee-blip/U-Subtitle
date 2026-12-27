@@ -14,11 +14,14 @@ import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.PixelFormat;
 import android.graphics.RadialGradient;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.wifi.WifiManager;
 import android.os.Build;
@@ -151,11 +154,63 @@ public class MainActivity extends Activity {
         return (int) (v * getResources().getDisplayMetrics().density + 0.5f);
     }
 
-    private GradientDrawable screenBg() {
-        GradientDrawable g = new GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                new int[]{Color.rgb(16, 34, 84), Color.rgb(6, 12, 32), Color.rgb(3, 4, 8)});
-        return g;
+    /** App background: same as the splash, navy gradient + blue/red glows + vignette. */
+    private Drawable screenBg() {
+        return new Drawable() {
+            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+            @Override
+            public void draw(Canvas canvas) {
+                Rect b = getBounds();
+                float w = b.width();
+                float h = b.height();
+                if (w <= 0 || h <= 0) return;
+                Bitmap bg = backgroundBitmap();
+                if (bg != null) {
+                    drawBitmapFill(canvas, bg, w, h, paint);
+                    return;
+                }
+                paint.setAlpha(255);
+                paint.setStyle(Paint.Style.FILL);
+                paint.setShader(new LinearGradient(0, 0, w, h,
+                        new int[]{Color.rgb(16, 34, 84), Color.rgb(6, 12, 32), Color.rgb(3, 4, 8)},
+                        new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+                canvas.drawRect(b, paint);
+                paint.setShader(null);
+                glow(canvas, w * 0.50f, h * 0.30f, w * 0.62f, Color.argb(64, 16, 70, 200));
+                glow(canvas, w * 0.92f, h * 0.10f, w * 0.42f, Color.argb(42, 200, 20, 40));
+                glow(canvas, w * 0.08f, h * 0.88f, w * 0.55f, Color.argb(36, 16, 70, 200));
+                glow(canvas, w * 0.95f, h * 0.78f, w * 0.45f, Color.argb(28, 200, 20, 40));
+                paint.setShader(new RadialGradient(w / 2f, h / 2f, Math.max(w, h) * 0.72f,
+                        new int[]{Color.argb(0, 0, 0, 0), Color.argb(88, 0, 0, 0)},
+                        new float[]{0.62f, 1f}, Shader.TileMode.CLAMP));
+                canvas.drawRect(b, paint);
+                paint.setShader(null);
+            }
+
+            private void glow(Canvas canvas, float cx, float cy, float r, int color) {
+                paint.setAlpha(255);
+                paint.setStyle(Paint.Style.FILL);
+                paint.setShader(new RadialGradient(cx, cy, r,
+                        new int[]{color, Color.argb(0, Color.red(color), Color.green(color), Color.blue(color))},
+                        new float[]{0f, 1f}, Shader.TileMode.CLAMP));
+                canvas.drawCircle(cx, cy, r, paint);
+                paint.setShader(null);
+            }
+
+            @Override
+            public void setAlpha(int alpha) {
+            }
+
+            @Override
+            public void setColorFilter(android.graphics.ColorFilter colorFilter) {
+            }
+
+            @Override
+            public int getOpacity() {
+                return PixelFormat.OPAQUE;
+            }
+        };
     }
 
     private GradientDrawable rounded(int fill, int stroke, int radiusDp) {
@@ -194,6 +249,48 @@ public class MainActivity extends Activity {
         }
     }
 
+    private Bitmap bgBitmap;
+    private boolean bgTried;
+
+    /** The uploaded background image, from assets or res/drawable. */
+    private Bitmap backgroundBitmap() {
+        if (bgTried) return bgBitmap;
+        bgTried = true;
+        String[] assetNames = {"background.png", "background.jpg", "background.jpeg",
+                "background.webp", "bg.png", "bg.jpg", "bg.jpeg", "bg.webp",
+                "wallpaper.png", "wallpaper.jpg", "back.png", "back.jpg"};
+        for (String n : assetNames) {
+            bgBitmap = assetBitmap(n);
+            if (bgBitmap != null) return bgBitmap;
+        }
+        String[] resNames = {"background", "bg", "wallpaper", "back"};
+        for (String n : resNames) {
+            int id = getResources().getIdentifier(n, "drawable", getPackageName());
+            if (id != 0) {
+                BitmapFactory.Options opts = new BitmapFactory.Options();
+                opts.inScaled = false;
+                bgBitmap = BitmapFactory.decodeResource(getResources(), id, opts);
+                if (bgBitmap != null) return bgBitmap;
+            }
+        }
+        return null;
+    }
+
+    /** Draw bitmap filling w x h, center-cropped, no distortion. */
+    private void drawBitmapFill(Canvas canvas, Bitmap bmp, float w, float h, Paint paint) {
+        float scale = Math.max(w / bmp.getWidth(), h / bmp.getHeight());
+        float srcW = w / scale;
+        float srcH = h / scale;
+        float left = (bmp.getWidth() - srcW) / 2f;
+        float top = (bmp.getHeight() - srcH) / 2f;
+        Rect src = new Rect((int) left, (int) top, (int) (left + srcW), (int) (top + srcH));
+        paint.setAlpha(255);
+        paint.setShader(null);
+        paint.setFilterBitmap(true);
+        canvas.drawBitmap(bmp, src, new RectF(0, 0, w, h), paint);
+        paint.setFilterBitmap(false);
+    }
+
     private Button makeButton(String s, int fill, int stroke) {
         Button b = new Button(this);
         b.setText(s);
@@ -209,7 +306,7 @@ public class MainActivity extends Activity {
     // ------------------------------------------------------------------ Splash screen
 
     /**
-     * Ultra premium splash, exactly 7 seconds: logo reveal with expanding
+     * Ultra premium splash, exactly 5 seconds: logo reveal with expanding
      * rings and an orbiting dotted ring that decelerates and freezes,
      * glass shine across the logo, the slogan word by word, and the
      * rectangular name banner (navy -> black -> dark red) at the very
@@ -246,7 +343,7 @@ public class MainActivity extends Activity {
             disc.animate().alpha(1f).setDuration(450).start();
             splash.animate().alpha(0f).setDuration(450)
                     .withEndAction(() -> frame.removeView(splash)).start();
-        }, 7000);
+        }, 5000);
     }
 
     private class SplashView extends View {
@@ -267,7 +364,7 @@ public class MainActivity extends Activity {
                 public void run() {
                     if (!splashShowing) return;
                     invalidate();
-                    if (SystemClock.uptimeMillis() - startMs < 7000) {
+                    if (SystemClock.uptimeMillis() - startMs < 5000) {
                         handler.postDelayed(this, 16);
                     }
                 }
@@ -297,24 +394,29 @@ public class MainActivity extends Activity {
             float w = getWidth();
             float h = getHeight();
             if (w <= 0 || h <= 0) return;
-            float sec = Math.min((SystemClock.uptimeMillis() - startMs) / 1000f, 7f);
+            float sec = Math.min((SystemClock.uptimeMillis() - startMs) / 1000f, 5f);
             float cx = w / 2f;
             float logoCy = h * 0.4125f;
 
-            // background: same diagonal navy gradient as the rest of the app
+            // background: the uploaded background image, gradient only as fallback
             paint.setAlpha(255);
             paint.setShader(null);
             textPaint.setAlpha(255);
-            paint.setStyle(Paint.Style.FILL);
-            paint.setShader(new LinearGradient(0, 0, w, h,
-                    new int[]{Color.rgb(16, 34, 84), Color.rgb(6, 12, 32), Color.rgb(3, 4, 8)},
-                    new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
-            canvas.drawRect(0, 0, w, h, paint);
-            paint.setShader(null);
+            Bitmap bg = backgroundBitmap();
+            if (bg != null) {
+                drawBitmapFill(canvas, bg, w, h, paint);
+            } else {
+                paint.setStyle(Paint.Style.FILL);
+                paint.setShader(new LinearGradient(0, 0, w, h,
+                        new int[]{Color.rgb(16, 34, 84), Color.rgb(6, 12, 32), Color.rgb(3, 4, 8)},
+                        new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+                canvas.drawRect(0, 0, w, h, paint);
+                paint.setShader(null);
 
-            // soft glows
-            glow(canvas, cx, logoCy, w * 0.62f, Color.argb(64, 16, 70, 200));
-            glow(canvas, w * 0.92f, h * 0.10f, w * 0.42f, Color.argb(42, 200, 20, 40));
+                // soft glows
+                glow(canvas, cx, logoCy, w * 0.62f, Color.argb(64, 16, 70, 200));
+                glow(canvas, w * 0.92f, h * 0.10f, w * 0.42f, Color.argb(42, 200, 20, 40));
+            }
 
             // orbit time: rotates, decelerates, then drifts slowly
             float ot;
@@ -353,7 +455,7 @@ public class MainActivity extends Activity {
 
             // logo reveal + gentle pulse that settles
             float p = easeOut(sec / 1.05f);
-            float pulseEnv = clamp01((sec - 1.05f) / 0.3f) * (1f - clamp01((sec - 6.2f) / 0.6f));
+            float pulseEnv = clamp01((sec - 1.05f) / 0.3f) * (1f - clamp01((sec - 4.35f) / 0.5f));
             float pulse = 1f + 0.014f * (float) Math.sin((sec - 1.05f) * 2.4f) * pulseEnv;
             float scale = (0.86f + 0.14f * p) * pulse;
             RectF logoRect = null;
@@ -372,7 +474,7 @@ public class MainActivity extends Activity {
 
                 // glass shine sweeping across the logo
                 float shine = sec < 3.2f ? clamp01((sec - 1.30f) / 0.75f)
-                        : clamp01((sec - 4.90f) / 0.85f);
+                        : clamp01((sec - 3.45f) / 0.75f);
                 if (shine > 0f && shine < 1f) {
                     canvas.save();
                     Path clip = new Path();
@@ -465,8 +567,8 @@ public class MainActivity extends Activity {
                 canvas.drawRect(banner, paint);
 
                 // shine sweep
-                float shine = sec < 4f ? clamp01((sec - 2.10f) / 0.85f)
-                        : clamp01((sec - 5.50f) / 0.90f);
+                float shine = sec < 3.6f ? clamp01((sec - 2.10f) / 0.85f)
+                        : clamp01((sec - 3.95f) / 0.80f);
                 if (shine > 0f && shine < 1f) {
                     float bandW = bw * 0.30f;
                     float sx = banner.left - bandW + shine * (bw + bandW * 2f);
@@ -521,7 +623,8 @@ public class MainActivity extends Activity {
                 textPaint.clearShadowLayer();
             }
 
-            // vignette
+            // vignette, fallback gradient only
+            if (backgroundBitmap() == null) {
             paint.setAlpha(255);
             paint.setStyle(Paint.Style.FILL);
             paint.setShader(new RadialGradient(cx, h / 2f, Math.max(w, h) * 0.72f,
@@ -529,6 +632,7 @@ public class MainActivity extends Activity {
                     new float[]{0.62f, 1f}, Shader.TileMode.CLAMP));
             canvas.drawRect(0, 0, w, h, paint);
             paint.setShader(null);
+            }
         }
 
         private void glow(Canvas canvas, float cx, float cy, float r, int color) {
